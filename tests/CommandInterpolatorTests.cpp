@@ -223,11 +223,15 @@ int main()
 
     expectEqual(interval_interpolator.submitCommand(makeCommand(5 * Millisecond, 0.1)),
                 CommandResult::RejectedIntervalTooSmall,
-                "command inside the minimum interval is rejected");
+                "command below the minimum interval is rejected");
 
-    expectEqual(interval_interpolator.submitCommand(makeCommand(CommandInterval, 0.2)),
+    expectEqual(interval_interpolator.submitCommand(makeCommand(10 * Millisecond, 0.2)),
                 CommandResult::Accepted,
-                "later valid command is measured from the last accepted command");
+                "command exactly at the minimum interval is accepted from the last accepted command");
+
+    expectEqual(interval_interpolator.submitCommand(makeCommand(20 * Millisecond + 1, 0.3)),
+                CommandResult::Accepted,
+                "command above the minimum interval is accepted");
 
     CommandInterpolator sender_gap_interpolator;
 

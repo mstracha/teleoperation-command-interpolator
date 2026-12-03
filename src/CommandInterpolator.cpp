@@ -79,7 +79,7 @@ namespace teleoperation
             const auto maximum_interval =
                 static_cast<std::uint64_t>(configuration_.maximum_sender_interval.count());
 
-            if (sender_interval <= minimum_interval)
+            if (sender_interval < minimum_interval)
             {
                 return CommandResult::RejectedIntervalTooSmall;
             }
