@@ -442,8 +442,9 @@ namespace teleoperation
         for (std::size_t coefficient_index = 0; coefficient_index <= MaximumPolynomialDegree;
              ++coefficient_index)
         {
+            const double physical_coefficient = segment.coefficients_[coefficient_index];
             normalized_position.coefficients[coefficient_index] =
-                segment.coefficients_[coefficient_index] * duration_power;
+                physical_coefficient == 0.0 ? 0.0 : physical_coefficient * duration_power;
 
             if (coefficient_index < MaximumPolynomialDegree)
             {

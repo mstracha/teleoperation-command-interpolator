@@ -134,6 +134,17 @@ int main()
     expectEqual(QuinticValidator::validate(constant_segment, exact_zero_limits).result,
                 QuinticValidationResult::Success, "degenerate constant polynomial validates");
 
+    QuinticSegment huge_duration_constant_segment;
+
+    expectEqual(huge_duration_constant_segment.configure(constant_boundary, constant_boundary,
+                                                          1.0e80),
+                QuinticConfigurationResult::Success,
+                "constant segment with huge finite duration configures");
+
+    expectEqual(QuinticValidator::validate(huge_duration_constant_segment, exact_zero_limits).result,
+                QuinticValidationResult::Success,
+                "constant segment with huge finite duration validates");
+
     QuinticSegment unconfigured_segment;
 
     expectEqual(QuinticValidator::validate(unconfigured_segment, safe_limits).result,
