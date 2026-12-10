@@ -21,9 +21,15 @@ namespace teleoperation
             std::size_t degree{0};
         };
 
+        struct Interval
+        {
+            double lower;
+            double upper;
+        };
+
         struct RootSet
         {
-            std::array<double, MaximumRootCount> values{};
+            std::array<Interval, MaximumRootCount> brackets{};
             std::size_t count{0};
             bool succeeded{true};
         };
@@ -60,23 +66,44 @@ namespace teleoperation
             for (std::size_t coefficient_index = 0; coefficient_index <= polynomial.degree;
                  ++coefficient_index)
             {
-                polynomial.coefficients[coefficient_index] /= maximum_magnitude;
+                double &coefficient = polynomial.coefficients[coefficient_index];
+                const double normalized = coefficient / maximum_magnitude;
+                if (coefficient != 0.0 && normalized == 0.0)
+                {
+                    return false;
+                }
+                coefficient = normalized;
             }
 
             return true;
         }
 
-        double evaluate(const Polynomial &polynomial, double value) noexcept
+        double down(double value) noexcept
         {
-            double result = polynomial.coefficients[polynomial.degree];
+            return std::nextafter(value, -std::numeric_limits<double>::infinity());
+        }
+
+        double up(double value) noexcept
+        {
+            return std::nextafter(value, std::numeric_limits<double>::infinity());
+        }
+
+        Interval evaluateRange(const Polynomial &polynomial, Interval time) noexcept
+        {
+            const double leading = polynomial.coefficients[polynomial.degree];
+            Interval range{leading, leading};
 
             for (std::size_t coefficient_index = polynomial.degree; coefficient_index > 0;
                  --coefficient_index)
             {
-                result = result * value + polynomial.coefficients[coefficient_index - 1];
+                const double coefficient = polynomial.coefficients[coefficient_index - 1];
+                const double lower_time = range.lower < 0.0 ? time.upper : time.lower;
+                const double upper_time = range.upper < 0.0 ? time.lower : time.upper;
+                range.lower = down(down(range.lower * lower_time) + coefficient);
+                range.upper = up(up(range.upper * upper_time) + coefficient);
             }
 
-            return result;
+            return range;
         }
 
         Polynomial derivativeOf(const Polynomial &polynomial) noexcept
@@ -101,98 +128,120 @@ namespace teleoperation
             return derivative;
         }
 
-        double zeroTolerance(const Polynomial &polynomial) noexcept
+        double signErrorBound(const Polynomial &polynomial, double time) noexcept
         {
-            constexpr double ToleranceMultiplier = 256.0;
-
-            return ToleranceMultiplier * std::numeric_limits<double>::epsilon() *
-                   static_cast<double>(polynomial.degree + 1);
+            double magnitude = std::abs(polynomial.coefficients[polynomial.degree]);
+            for (std::size_t i = polynomial.degree; i > 0; --i)
+            {
+                magnitude = magnitude * time + std::abs(polynomial.coefficients[i - 1]);
+            }
+            // Bound rounding relative to the terms at this time, including the
+            // duration scaling, normalization, and derivative construction.
+            constexpr double ErrorFactor = 32.0 * std::numeric_limits<double>::epsilon();
+            return ErrorFactor * magnitude + 1024.0 * std::numeric_limits<double>::denorm_min();
         }
 
-        int classifiedSign(double value, double tolerance) noexcept
+        int signAt(const Polynomial &polynomial, double time) noexcept
         {
-            if (std::abs(value) <= tolerance)
+            double value = polynomial.coefficients[polynomial.degree];
+            for (std::size_t i = polynomial.degree; i > 0; --i)
             {
-                return 0;
+                value = value * time + polynomial.coefficients[i - 1];
             }
 
-            return value < 0.0 ? -1 : 1;
+            const double error = signErrorBound(polynomial, time);
+            return value > error ? 1 : (value < -error ? -1 : 0);
         }
 
-        bool addRoot(RootSet &roots, double root) noexcept
+        bool addBracket(RootSet &roots, Interval bracket) noexcept
         {
-            constexpr double MergeTolerance = 256.0 * std::numeric_limits<double>::epsilon();
-
-            const double bounded_root = std::clamp(root, 0.0, 1.0);
-
-            if (roots.count > 0 &&
-                std::abs(roots.values[roots.count - 1] - bounded_root) <= MergeTolerance)
+            if (roots.count > 0 && bracket.lower <= roots.brackets[roots.count - 1].upper)
             {
+                Interval &previous = roots.brackets[roots.count - 1];
+                previous.upper = std::max(previous.upper, bracket.upper);
                 return true;
             }
 
-            if (roots.count >= roots.values.size())
+            if (roots.count >= roots.brackets.size())
             {
                 return false;
             }
 
-            roots.values[roots.count] = bounded_root;
+            roots.brackets[roots.count] = bracket;
             ++roots.count;
             return true;
         }
 
-        bool bisectRoot(const Polynomial &polynomial, double left, double right, double left_value,
-                        double tolerance, double &root) noexcept
+        bool isolateMonotoneRoots(const Polynomial &polynomial, double left, double right,
+                                  RootSet &roots) noexcept
         {
-            int left_sign = classifiedSign(left_value, tolerance);
-
-            if (left_sign == 0)
+            int left_sign = signAt(polynomial, left);
+            int right_sign = signAt(polynomial, right);
+            if (left_sign != 0 && left_sign == right_sign)
             {
-                root = left;
                 return true;
             }
 
-            for (std::size_t iteration = 0; iteration < BisectionIterations; ++iteration)
+            const auto narrowAt = [&](double time) noexcept
             {
-                const double midpoint = left + 0.5 * (right - left);
-                const double midpoint_value = evaluate(polynomial, midpoint);
-
-                if (!std::isfinite(midpoint_value))
+                if (time <= left || time >= right)
                 {
                     return false;
                 }
 
-                const int midpoint_sign = classifiedSign(midpoint_value, tolerance);
-
-                if (midpoint_sign == 0)
+                const int sign = signAt(polynomial, time);
+                if (sign == 0)
                 {
-                    root = midpoint;
-                    return true;
+                    return false;
                 }
 
-                if (midpoint_sign == left_sign)
+                if (sign == left_sign || (left_sign == 0 && sign != right_sign))
                 {
-                    left = midpoint;
-                    left_sign = midpoint_sign;
+                    left = time;
+                    left_sign = sign;
                 }
                 else
                 {
-                    right = midpoint;
+                    right = time;
+                    right_sign = sign;
+                }
+                return true;
+            };
+
+            // A small residual does not locate the root in time. Try points on
+            // either side of an uncertain midpoint while keeping the bracket.
+            for (std::size_t i = 0; i < BisectionIterations && (left_sign != 0 || right_sign != 0);
+                 ++i)
+            {
+                const double width = right - left;
+                if (!narrowAt(left + 0.5 * width) && !narrowAt(left + 0.25 * width) &&
+                    !narrowAt(right - 0.25 * width))
+                {
+                    break;
                 }
             }
 
-            root = left + 0.5 * (right - left);
-            return std::isfinite(root);
+            return addBracket(roots, {left, right});
         }
 
         RootSet findRootsOnUnitInterval(Polynomial polynomial) noexcept
         {
             RootSet roots{};
 
-            if (!normalize(polynomial))
+            while (polynomial.degree > 0 && polynomial.coefficients[polynomial.degree] == 0.0)
             {
-                roots.succeeded = false;
-                return roots;
+                --polynomial.degree;
+            }
+
+            // Zero roots are already checked at the segment endpoint and do
+            // not partition the open interval. Remove their exact factors.
+            while (polynomial.degree > 0 && polynomial.coefficients[0] == 0.0)
+            {
+                for (std::size_t i = 0; i < polynomial.degree; ++i)
+                {
+                    polynomial.coefficients[i] = polynomial.coefficients[i + 1];
+                }
+                --polynomial.degree;
             }
 
             if (polynomial.degree == 0)
@@ -202,21 +251,7 @@ namespace teleoperation
 
             if (polynomial.degree == 1)
             {
-                const double root = -polynomial.coefficients[0] / polynomial.coefficients[1];
-
-                if (!std::isfinite(root))
-                {
-                    // A non-finite linear root lies outside the finite interval.
-                    return roots;
-                }
-
-                constexpr double IntervalTolerance = 256.0 * std::numeric_limits<double>::epsilon();
-
-                if (root >= -IntervalTolerance && root <= 1.0 + IntervalTolerance)
-                {
-                    roots.succeeded = addRoot(roots, root);
-                }
-
+                roots.succeeded = isolateMonotoneRoots(polynomial, 0.0, 1.0, roots);
                 return roots;
             }
 
@@ -228,73 +263,28 @@ namespace teleoperation
                 return roots;
             }
 
-            std::array<double, MaximumRootCount + 2> partition_points{};
-            std::size_t partition_count = 0;
-            partition_points[partition_count++] = 0.0;
-
+            double left = 0.0;
             for (std::size_t root_index = 0; root_index < critical_points.count; ++root_index)
             {
-                const double critical_point = critical_points.values[root_index];
-
-                if (critical_point > 0.0 && critical_point < 1.0)
+                const Interval critical = critical_points.brackets[root_index];
+                if (left < critical.lower &&
+                    !isolateMonotoneRoots(polynomial, left, critical.lower, roots))
                 {
-                    partition_points[partition_count++] = critical_point;
+                    roots.succeeded = false;
+                    return roots;
                 }
+
+                const Interval range = evaluateRange(polynomial, critical);
+                const double error = signErrorBound(polynomial, critical.upper);
+                if (range.lower <= error && range.upper >= -error && !addBracket(roots, critical))
+                {
+                    roots.succeeded = false;
+                    return roots;
+                }
+                left = critical.upper;
             }
 
-            partition_points[partition_count++] = 1.0;
-            const double tolerance = zeroTolerance(polynomial);
-
-            for (std::size_t point_index = 0; point_index < partition_count; ++point_index)
-            {
-                const double point = partition_points[point_index];
-                const double point_value = evaluate(polynomial, point);
-
-                if (!std::isfinite(point_value))
-                {
-                    roots.succeeded = false;
-                    return roots;
-                }
-
-                const int point_sign = classifiedSign(point_value, tolerance);
-
-                if (point_sign == 0 && !addRoot(roots, point))
-                {
-                    roots.succeeded = false;
-                    return roots;
-                }
-
-                if (point_index + 1 >= partition_count)
-                {
-                    continue;
-                }
-
-                const double next_point = partition_points[point_index + 1];
-                const double next_value = evaluate(polynomial, next_point);
-
-                if (!std::isfinite(next_value))
-                {
-                    roots.succeeded = false;
-                    return roots;
-                }
-
-                const int next_sign = classifiedSign(next_value, tolerance);
-
-                if (point_sign == 0 || next_sign == 0 || point_sign == next_sign)
-                {
-                    continue;
-                }
-
-                double root = 0.0;
-
-                if (!bisectRoot(polynomial, point, next_point, point_value, tolerance, root) ||
-                    !addRoot(roots, root))
-                {
-                    roots.succeeded = false;
-                    return roots;
-                }
-            }
-
+            roots.succeeded = left == 1.0 || isolateMonotoneRoots(polynomial, left, 1.0, roots);
             return roots;
         }
 
@@ -367,6 +357,8 @@ namespace teleoperation
 
         QuinticValidationStatus validateQuantity(const QuinticSegment &segment,
                                                  const Polynomial &extrema_polynomial,
+                                                 const std::array<double, MaximumPolynomialDegree + 1>
+                                                     &position_coefficients,
                                                  Quantity quantity, double minimum,
                                                  double maximum) noexcept
         {
@@ -377,27 +369,8 @@ namespace teleoperation
                 return {QuinticValidationResult::NumericalFailure, 0.0, 0.0};
             }
 
-            std::array<double, MaximumRootCount + 2> candidates{};
-            std::size_t candidate_count = 0;
-            candidates[candidate_count++] = 0.0;
-
-            for (std::size_t root_index = 0; root_index < extrema.count; ++root_index)
+            const auto checkSample = [&](double time_seconds) noexcept -> QuinticValidationStatus
             {
-                const double normalized_time = extrema.values[root_index];
-
-                if (normalized_time > 0.0 && normalized_time < 1.0)
-                {
-                    candidates[candidate_count++] = normalized_time;
-                }
-            }
-
-            candidates[candidate_count++] = 1.0;
-
-            for (std::size_t candidate_index = 0; candidate_index < candidate_count;
-                 ++candidate_index)
-            {
-                const double time_seconds = candidates[candidate_index] * segment.durationSeconds();
-
                 QuinticSample sample{};
 
                 if (segment.evaluate(time_seconds, sample) != QuinticEvaluationResult::Success)
@@ -416,9 +389,53 @@ namespace teleoperation
                 {
                     return {violationResult(quantity), time_seconds, value};
                 }
+                return {};
+            };
+
+            const QuinticValidationStatus start_status = checkSample(0.0);
+            if (!start_status.succeeded())
+            {
+                return start_status;
             }
 
-            return {QuinticValidationResult::Success, 0.0, 0.0};
+            const auto order = static_cast<std::size_t>(quantity);
+            Polynomial physical_quantity{};
+            physical_quantity.degree = MaximumPolynomialDegree - order;
+            for (std::size_t i = order; i <= MaximumPolynomialDegree; ++i)
+            {
+                std::size_t factor = 1;
+                for (std::size_t j = 0; j < order; ++j)
+                {
+                    factor *= i - j;
+                }
+                physical_quantity.coefficients[i - order] =
+                    static_cast<double>(factor) * position_coefficients[i];
+            }
+
+            const double duration = segment.durationSeconds();
+            for (std::size_t i = 0; i < extrema.count; ++i)
+            {
+                const Interval bracket = extrema.brackets[i];
+                const double lower = bracket.lower * duration;
+                const double upper = bracket.upper * duration;
+                const double midpoint = lower + 0.5 * (upper - lower);
+                const QuinticValidationStatus status = checkSample(midpoint);
+                if (!status.succeeded())
+                {
+                    return status;
+                }
+
+                // A safe midpoint alone cannot clear the rest of the bracket.
+                const Interval physical_time{std::max(0.0, down(lower)),
+                                             std::min(duration, up(upper))};
+                const Interval range = evaluateRange(physical_quantity, physical_time);
+                if (!(range.lower >= minimum && range.upper <= maximum))
+                {
+                    return {QuinticValidationResult::NumericalFailure, midpoint, 0.0};
+                }
+            }
+
+            return checkSample(duration);
         }
     }
 
@@ -443,7 +460,9 @@ namespace teleoperation
         {
             double normalized_coefficient = segment.coefficients_[coefficient_index];
 
-            for (std::size_t power_index = 0; power_index < coefficient_index; ++power_index)
+            for (std::size_t power_index = 0;
+                 power_index < coefficient_index && segment.duration_seconds_ != 1.0;
+                 ++power_index)
             {
                 if (normalized_coefficient == 0.0)
                 {
@@ -452,7 +471,9 @@ namespace teleoperation
 
                 normalized_coefficient *= segment.duration_seconds_;
 
-                if (!std::isfinite(normalized_coefficient))
+                // Subnormal rounding during scaling can be amplified by
+                // later multiplications or by normalization.
+                if (!std::isnormal(normalized_coefficient))
                 {
                     return {QuinticValidationResult::NumericalFailure, 0.0, 0.0};
                 }
@@ -475,7 +496,7 @@ namespace teleoperation
         const Polynomial normalized_snap = derivativeOf(normalized_jerk);
 
         QuinticValidationStatus status =
-            validateQuantity(segment, normalized_velocity, Quantity::Position,
+            validateQuantity(segment, normalized_velocity, segment.coefficients_, Quantity::Position,
                              limits.minimum_position, limits.maximum_position);
 
         if (!status.succeeded())
@@ -483,23 +504,24 @@ namespace teleoperation
             return status;
         }
 
-        status = validateQuantity(segment, normalized_acceleration, Quantity::Velocity,
-                                  limits.minimum_velocity, limits.maximum_velocity);
+        status = validateQuantity(segment, normalized_acceleration, segment.coefficients_,
+                                  Quantity::Velocity, limits.minimum_velocity, limits.maximum_velocity);
 
         if (!status.succeeded())
         {
             return status;
         }
 
-        status = validateQuantity(segment, normalized_jerk, Quantity::Acceleration,
-                                  limits.minimum_acceleration, limits.maximum_acceleration);
+        status = validateQuantity(segment, normalized_jerk, segment.coefficients_,
+                                  Quantity::Acceleration, limits.minimum_acceleration,
+                                  limits.maximum_acceleration);
 
         if (!status.succeeded())
         {
             return status;
         }
 
-        return validateQuantity(segment, normalized_snap, Quantity::Jerk, limits.minimum_jerk,
-                                limits.maximum_jerk);
+        return validateQuantity(segment, normalized_snap, segment.coefficients_, Quantity::Jerk,
+                                limits.minimum_jerk, limits.maximum_jerk);
     }
 }

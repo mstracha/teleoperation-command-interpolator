@@ -123,6 +123,45 @@ int main()
     expectEqual(overshoot_status.value > overshoot_limits.maximum_position, true,
                 "reported position is outside its limit");
 
+    // Integrating 60(t - d)(t - 4d)(1 + t^2) from zero gives the boundary
+    // states below and the position minimum -160d^3 - 1792d^5 at t = 4d.
+    constexpr double root_offset = 0x1p-23;
+    constexpr double offset_squared = root_offset * root_offset;
+    constexpr double offset_cubed = offset_squared * root_offset;
+    constexpr double minimum_time = 4.0 * root_offset;
+    constexpr double expected_minimum = (-160.0 - 1792.0 * offset_squared) * offset_cubed;
+    const QuinticBoundaryState close_extrema_start{0.0, 240.0 * offset_squared,
+                                                  -300.0 * root_offset};
+    const QuinticBoundaryState close_extrema_end{
+        32.0 - 225.0 * root_offset + 320.0 * offset_squared,
+        120.0 - 600.0 * root_offset + 480.0 * offset_squared,
+        360.0 - 1200.0 * root_offset + 480.0 * offset_squared};
+    QuinticSegment close_extrema_segment;
+    expectEqual(close_extrema_segment.configure(close_extrema_start, close_extrema_end, 1.0),
+                QuinticConfigurationResult::Success, "close-extrema segment configures");
+
+    const JointLimit close_extrema_limits{-80.0 * offset_cubed, 100.0, -1000.0, 1000.0,
+                                         -1000.0, 1000.0, -10000.0, 10000.0};
+    const QuinticValidationStatus close_extrema_status =
+        QuinticValidator::validate(close_extrema_segment, close_extrema_limits);
+    expectEqual(close_extrema_status.result, QuinticValidationResult::PositionLimitExceeded,
+                "near-coincident derivative roots do not hide an interior position violation");
+    expectNear(close_extrema_status.time_seconds, minimum_time, minimum_time * 1.0e-10,
+               "close interior minimum time is reported");
+    expectNear(close_extrema_status.value, expected_minimum, std::abs(expected_minimum) * 1.0e-10,
+               "close interior minimum position is reported");
+
+    JointLimit close_extrema_safe_limits = close_extrema_limits;
+    close_extrema_safe_limits.minimum_position = -240.0 * offset_cubed;
+    expectEqual(QuinticValidator::validate(close_extrema_segment, close_extrema_safe_limits).result,
+                QuinticValidationResult::Success, "close extrema within the limits validate");
+
+    JointLimit unresolved_extrema_limits = close_extrema_limits;
+    unresolved_extrema_limits.minimum_position = expected_minimum - std::abs(expected_minimum) * 1.0e-14;
+    expectEqual(QuinticValidator::validate(close_extrema_segment, unresolved_extrema_limits).result,
+                QuinticValidationResult::NumericalFailure,
+                "an unresolved bracket that overlaps the position limit fails closed");
+
     QuinticSegment constant_segment;
     const QuinticBoundaryState constant_boundary{0.0, 0.0, 0.0};
 
