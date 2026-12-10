@@ -42,6 +42,9 @@ namespace teleoperation
 
     // One-dimensional quintic polynomial using seconds as its time unit.
     // Configuration and evaluation are fixed-cost and allocation-free.
+    // Callers must synchronize configuration and other writes with all access to
+    // the same instance, including validation. After safe publication, concurrent
+    // reads are supported with separate sample outputs for concurrent evaluations.
     class QuinticSegment
     {
       public:

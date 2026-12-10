@@ -91,6 +91,9 @@ namespace teleoperation
     // every mathematical position, velocity, acceleration, and jerk extremum over
     // the complete interval. Evaluation repeats the instantaneous checks as
     // defense in depth.
+    // Callers must synchronize configuration and other writes with all access to
+    // the same instance. After safe publication, concurrent reads are supported
+    // with separate sample outputs for concurrent evaluations.
     class JointTrajectorySegment
     {
       public:
