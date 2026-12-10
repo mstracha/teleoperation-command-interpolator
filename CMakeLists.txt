@@ -130,6 +130,11 @@ if(BUILD_TESTING)
         tests/CommandInterpolatorTests.cpp
     )
     teleoperation_add_test(
+        command_ring_buffer_tests
+        CommandRingBufferTests
+        tests/CommandRingBufferTests.cpp
+    )
+    teleoperation_add_test(
         shutdown_coordinator_tests
         ShutdownCoordinatorTests
         tests/ShutdownCoordinatorTests.cpp

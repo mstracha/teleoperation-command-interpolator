@@ -5,6 +5,8 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <type_traits>
+#include <utility>
 
 namespace teleoperation
 {
@@ -16,6 +18,15 @@ namespace teleoperation
       public:
         bool tryPush(const TargetCommand &command)
         {
+            return tryPush(command, []() noexcept {});
+        }
+
+        template <typename BeforePublish>
+        bool tryPush(const TargetCommand &command, BeforePublish &&before_publish)
+        {
+            static_assert(std::is_nothrow_invocable_v<BeforePublish &>,
+                          "The publication callback must not throw");
+
             const std::size_t write = write_position_.load(std::memory_order_relaxed);
             const std::size_t read_head = read_head_position_.load(std::memory_order_acquire);
 
@@ -31,6 +42,11 @@ namespace teleoperation
 
             storage_[write % Capacity] = command;
 
+            // Publish related producer metadata before making this queue entry
+            // visible. A consumer that observes the new write position also
+            // observes everything sequenced before this release store.
+            std::forward<BeforePublish>(before_publish)();
+
             write_position_.store(write + 1, std::memory_order_release);
 
             return true;
@@ -44,6 +60,11 @@ namespace teleoperation
             const std::size_t occupied = write - (read_head - LookbackWindow + 1);
 
             return occupied >= LookbackWindow;
+        }
+
+        void synchronizeWithProducer() const noexcept
+        {
+            static_cast<void>(write_position_.load(std::memory_order_acquire));
         }
 
         bool tryGetInterpolationSet(std::array<TargetCommand, LookbackWindow> &commands) const

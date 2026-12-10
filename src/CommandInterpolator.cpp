@@ -96,20 +96,24 @@ namespace teleoperation
             }
         }
 
-        if (!command_queue_.tryPush(command))
+        const bool published = command_queue_.tryPush(command, [&]() noexcept {
+            // Keep freshness metadata on the producer side of the queue's
+            // release publication. A consumer cannot observe this command
+            // while still observing the previous command's receive time.
+            newest_sender_time_ = sender_time;
+            has_newest_sender_time_ = true;
+
+            latest_receive_time_nanoseconds_.store(
+                command.received_time.nanoseconds_since_controller_epoch,
+                std::memory_order_release);
+
+            has_accepted_receive_time_.store(true, std::memory_order_release);
+        });
+
+        if (!published)
         {
             return CommandResult::RejectedBufferFull;
         }
-
-        // Ordering is measured against the newest command successfully
-        // published to the consumer, not against a command that was dropped.
-        newest_sender_time_ = sender_time;
-        has_newest_sender_time_ = true;
-
-        latest_receive_time_nanoseconds_.store(
-            command.received_time.nanoseconds_since_controller_epoch, std::memory_order_release);
-
-        has_accepted_receive_time_.store(true, std::memory_order_release);
 
         return CommandResult::Accepted;
     }
@@ -148,6 +152,11 @@ namespace teleoperation
 
         last_controller_time_nanoseconds_ = controller_time;
         has_last_controller_time_ = true;
+
+        // Pair with queue publication before sampling its associated freshness
+        // metadata. If a command is already visible, its receive time cannot be
+        // observed as the previous command's receive time.
+        command_queue_.synchronizeWithProducer();
 
         if (has_accepted_receive_time_.load(std::memory_order_acquire))
         {
