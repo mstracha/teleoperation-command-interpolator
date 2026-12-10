@@ -166,6 +166,44 @@ int main()
 
     expectBoundary(sample, zero_rest, "tiny-duration constant endpoint is preserved");
 
+    const double smallest_subnormal = std::numeric_limits<double>::denorm_min();
+    const double representable_subnormal = 2.0 * smallest_subnormal;
+    QuinticSegment subnormal_acceleration_segment;
+
+    expectEqual(subnormal_acceleration_segment.configure(
+                    QuinticBoundaryState{0.0, 0.0, smallest_subnormal}, zero_rest, 1.0),
+                QuinticConfigurationResult::NonFiniteCoefficients,
+                "lost subnormal start acceleration is rejected");
+
+    expectEqual(subnormal_acceleration_segment.configure(
+                    zero_rest, QuinticBoundaryState{0.0, 0.0, smallest_subnormal}, 1.0),
+                QuinticConfigurationResult::NonFiniteCoefficients,
+                "lost subnormal end acceleration is rejected");
+
+    expectEqual(subnormal_acceleration_segment.configure(
+                    QuinticBoundaryState{0.0, 0.0, representable_subnormal}, zero_rest, 1.0),
+                QuinticConfigurationResult::Success,
+                "representable subnormal start acceleration configures");
+
+    expectEqual(subnormal_acceleration_segment.evaluate(0.0, sample),
+                QuinticEvaluationResult::Success,
+                "representable subnormal start acceleration evaluates");
+
+    expectNear(sample.acceleration, representable_subnormal, 0.0,
+               "representable subnormal start acceleration is preserved exactly");
+
+    expectEqual(subnormal_acceleration_segment.configure(
+                    zero_rest, QuinticBoundaryState{0.0, 0.0, representable_subnormal}, 1.0),
+                QuinticConfigurationResult::Success,
+                "representable subnormal end acceleration configures");
+
+    expectEqual(subnormal_acceleration_segment.evaluate(1.0, sample),
+                QuinticEvaluationResult::Success,
+                "representable subnormal end acceleration evaluates");
+
+    expectNear(sample.acceleration, representable_subnormal, 0.0,
+               "representable subnormal end acceleration is preserved exactly");
+
     QuinticSegment huge_step_segment;
 
     expectEqual(huge_step_segment.configure(zero_rest, one_rest, 1.0e62),

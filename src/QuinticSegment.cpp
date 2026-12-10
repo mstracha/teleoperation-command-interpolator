@@ -68,6 +68,20 @@ namespace teleoperation
                 RelativeRecoveryTolerance * std::fmax(1.0, std::abs(value));
             return std::abs(recovered - value) <= recovery_tolerance;
         }
+
+        double evaluateAcceleration(const std::array<double, 6> &coefficients,
+                                    double time) noexcept
+        {
+            return ((20.0 * coefficients[5] * time + 12.0 * coefficients[4]) * time +
+                    6.0 * coefficients[3]) *
+                       time +
+                   2.0 * coefficients[2];
+        }
+
+        bool losesSubnormalBoundary(double requested, double represented) noexcept
+        {
+            return std::fpclassify(requested) == FP_SUBNORMAL && represented != requested;
+        }
     }
 
     QuinticConfigurationResult QuinticSegment::configure(const QuinticBoundaryState &start,
@@ -147,6 +161,16 @@ namespace teleoperation
             }
         }
 
+        const double represented_start_acceleration = evaluateAcceleration(coefficients, 0.0);
+        const double represented_end_acceleration =
+            evaluateAcceleration(coefficients, duration_seconds);
+
+        if (losesSubnormalBoundary(start.acceleration, represented_start_acceleration) ||
+            losesSubnormalBoundary(end.acceleration, represented_end_acceleration))
+        {
+            return QuinticConfigurationResult::NonFiniteCoefficients;
+        }
+
         coefficients_ = coefficients;
         duration_seconds_ = duration_seconds;
         configured_ = true;
@@ -191,8 +215,7 @@ namespace teleoperation
         evaluated.velocity =
             (((5.0 * a5 * time + 4.0 * a4) * time + 3.0 * a3) * time + 2.0 * a2) * time + a1;
 
-        evaluated.acceleration =
-            ((20.0 * a5 * time + 12.0 * a4) * time + 6.0 * a3) * time + 2.0 * a2;
+        evaluated.acceleration = evaluateAcceleration(coefficients_, time);
 
         evaluated.jerk = (60.0 * a5 * time + 24.0 * a4) * time + 6.0 * a3;
 
