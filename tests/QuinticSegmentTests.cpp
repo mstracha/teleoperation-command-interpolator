@@ -187,6 +187,10 @@ int main()
                 QuinticConfigurationResult::NonFiniteCoefficients,
                 "unrepresentable huge-duration smooth step fails closed");
 
+    expectEqual(huge_step_segment.configure(zero_rest, one_rest, 1.0e63),
+                QuinticConfigurationResult::NonFiniteCoefficients,
+                "inaccurately representable huge-duration smooth step fails closed");
+
     expectEqual(invalid_segment.configure(zero_rest, one_rest, 1.0),
                 QuinticConfigurationResult::Success,
                 "segment can recover through valid reconfiguration");

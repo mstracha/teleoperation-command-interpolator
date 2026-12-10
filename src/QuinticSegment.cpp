@@ -56,7 +56,17 @@ namespace teleoperation
                 }
             }
 
-            return true;
+            double recovered = 0.0;
+
+            if (!scaleByDuration(unscaled, duration, power, recovered))
+            {
+                return false;
+            }
+
+            constexpr double RelativeRecoveryTolerance = 1.0e-10;
+            const double recovery_tolerance =
+                RelativeRecoveryTolerance * std::fmax(1.0, std::abs(value));
+            return std::abs(recovered - value) <= recovery_tolerance;
         }
     }
 
