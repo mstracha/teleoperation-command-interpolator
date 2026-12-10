@@ -437,19 +437,28 @@ namespace teleoperation
 
         Polynomial normalized_position{};
         normalized_position.degree = MaximumPolynomialDegree;
-        double duration_power = 1.0;
 
         for (std::size_t coefficient_index = 0; coefficient_index <= MaximumPolynomialDegree;
              ++coefficient_index)
         {
-            const double physical_coefficient = segment.coefficients_[coefficient_index];
-            normalized_position.coefficients[coefficient_index] =
-                physical_coefficient == 0.0 ? 0.0 : physical_coefficient * duration_power;
+            double normalized_coefficient = segment.coefficients_[coefficient_index];
 
-            if (coefficient_index < MaximumPolynomialDegree)
+            for (std::size_t power_index = 0; power_index < coefficient_index; ++power_index)
             {
-                duration_power *= segment.duration_seconds_;
+                if (normalized_coefficient == 0.0)
+                {
+                    break;
+                }
+
+                normalized_coefficient *= segment.duration_seconds_;
+
+                if (!std::isfinite(normalized_coefficient))
+                {
+                    return {QuinticValidationResult::NumericalFailure, 0.0, 0.0};
+                }
             }
+
+            normalized_position.coefficients[coefficient_index] = normalized_coefficient;
         }
 
         if (!normalize(normalized_position))

@@ -145,6 +145,16 @@ int main()
                 QuinticValidationResult::Success,
                 "constant segment with huge finite duration validates");
 
+    QuinticSegment huge_duration_smooth_step;
+
+    expectEqual(huge_duration_smooth_step.configure(zero_rest, one_rest, 1.0e62),
+                QuinticConfigurationResult::Success,
+                "representable huge-duration smooth step configures for validation");
+
+    expectEqual(QuinticValidator::validate(huge_duration_smooth_step, safe_limits).result,
+                QuinticValidationResult::Success,
+                "representable huge-duration smooth step validates");
+
     QuinticSegment unconfigured_segment;
 
     expectEqual(QuinticValidator::validate(unconfigured_segment, safe_limits).result,

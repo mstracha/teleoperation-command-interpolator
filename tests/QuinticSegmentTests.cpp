@@ -153,6 +153,40 @@ int main()
                 QuinticConfigurationResult::NonFiniteCoefficients,
                 "numerically unsafe duration is rejected");
 
+    QuinticSegment extreme_constant_segment;
+
+    expectEqual(extreme_constant_segment.configure(
+                    zero_rest, zero_rest, std::numeric_limits<double>::denorm_min()),
+                QuinticConfigurationResult::Success,
+                "exact constant segment accepts the smallest finite duration");
+
+    expectEqual(extreme_constant_segment.evaluate(std::numeric_limits<double>::denorm_min(), sample),
+                QuinticEvaluationResult::Success,
+                "exact constant segment evaluates at its tiny-duration endpoint");
+
+    expectBoundary(sample, zero_rest, "tiny-duration constant endpoint is preserved");
+
+    QuinticSegment huge_step_segment;
+
+    expectEqual(huge_step_segment.configure(zero_rest, one_rest, 1.0e62),
+                QuinticConfigurationResult::Success,
+                "representable huge-duration smooth step configures");
+
+    expectEqual(huge_step_segment.evaluate(0.5e62, sample), QuinticEvaluationResult::Success,
+                "representable huge-duration smooth step evaluates at midpoint");
+
+    expectNear(sample.position, 0.5, 1.0e-10,
+               "representable huge-duration smooth step preserves midpoint");
+
+    expectEqual(huge_step_segment.evaluate(1.0e62, sample), QuinticEvaluationResult::Success,
+                "representable huge-duration smooth step evaluates at endpoint");
+
+    expectBoundary(sample, one_rest, "representable huge-duration smooth step preserves endpoint");
+
+    expectEqual(huge_step_segment.configure(zero_rest, one_rest, 1.0e70),
+                QuinticConfigurationResult::NonFiniteCoefficients,
+                "unrepresentable huge-duration smooth step fails closed");
+
     expectEqual(invalid_segment.configure(zero_rest, one_rest, 1.0),
                 QuinticConfigurationResult::Success,
                 "segment can recover through valid reconfiguration");
