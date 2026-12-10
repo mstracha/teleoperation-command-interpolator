@@ -13,17 +13,54 @@ namespace teleoperation
         {
             return static_cast<std::uint64_t>(later) - static_cast<std::uint64_t>(earlier);
         }
+
+        bool hasValidJointLimits(const JointLimits &joint_limits) noexcept
+        {
+            for (const JointLimit &limit : joint_limits)
+            {
+                const bool finite =
+                    std::isfinite(limit.minimum_position) &&
+                    std::isfinite(limit.maximum_position) &&
+                    std::isfinite(limit.minimum_velocity) &&
+                    std::isfinite(limit.maximum_velocity) &&
+                    std::isfinite(limit.minimum_acceleration) &&
+                    std::isfinite(limit.maximum_acceleration) &&
+                    std::isfinite(limit.minimum_jerk) && std::isfinite(limit.maximum_jerk);
+
+                const bool ordered =
+                    limit.minimum_position <= limit.maximum_position &&
+                    limit.minimum_velocity <= limit.maximum_velocity &&
+                    limit.minimum_acceleration <= limit.maximum_acceleration &&
+                    limit.minimum_jerk <= limit.maximum_jerk;
+
+                if (!finite || !ordered)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     CommandInterpolator::CommandInterpolator(const JointLimits &joint_limits)
         : joint_limits_(joint_limits)
     {
+        if (!hasValidJointLimits(joint_limits_))
+        {
+            throw std::invalid_argument("Invalid joint limits");
+        }
     }
 
     CommandInterpolator::CommandInterpolator(const JointLimits &joint_limits,
                                              const InterpolatorConfiguration &configuration)
         : joint_limits_(joint_limits), configuration_(configuration)
     {
+        if (!hasValidJointLimits(joint_limits_))
+        {
+            throw std::invalid_argument("Invalid joint limits");
+        }
+
         if (!configuration_.isValid())
         {
             throw std::invalid_argument("Invalid interpolator configuration");

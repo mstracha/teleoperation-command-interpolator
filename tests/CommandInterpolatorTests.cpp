@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 
 using namespace teleoperation;
 
@@ -61,10 +62,53 @@ namespace
             ++failure_count;
         }
     }
+
+    template <typename Operation>
+    void expectInvalidArgument(Operation &&operation, const char *test_name)
+    {
+        try
+        {
+            operation();
+            std::cerr << "FAILED: " << test_name << '\n';
+            ++failure_count;
+        }
+        catch (const std::invalid_argument &)
+        {
+        }
+        catch (...)
+        {
+            std::cerr << "FAILED with unexpected exception: " << test_name << '\n';
+            ++failure_count;
+        }
+    }
 }
 
 int main()
 {
+    JointLimits nonfinite_limits = DefaultToyJointLimits;
+    nonfinite_limits[0].minimum_position = std::numeric_limits<double>::quiet_NaN();
+
+    expectInvalidArgument([&]() { CommandInterpolator invalid{nonfinite_limits}; },
+                          "NaN joint bounds are rejected with the default configuration");
+
+    JointLimits infinite_limits = DefaultToyJointLimits;
+    infinite_limits.back().maximum_jerk = std::numeric_limits<double>::infinity();
+
+    const InterpolatorConfiguration configuration{};
+    expectInvalidArgument([&]() { CommandInterpolator invalid{infinite_limits}; },
+                          "infinite joint bounds are rejected with the default configuration");
+    expectInvalidArgument([&]() { CommandInterpolator invalid{infinite_limits, configuration}; },
+                          "infinite joint bounds are rejected with a supplied configuration");
+
+    JointLimits inverted_limits = DefaultToyJointLimits;
+    inverted_limits[0].minimum_velocity = 1.0;
+    inverted_limits[0].maximum_velocity = -1.0;
+
+    expectInvalidArgument([&]() { CommandInterpolator invalid{inverted_limits}; },
+                          "inverted joint bounds are rejected with the default configuration");
+    expectInvalidArgument([&]() { CommandInterpolator invalid{inverted_limits, configuration}; },
+                          "inverted joint bounds are rejected with a supplied configuration");
+
     CommandInterpolator interpolator;
     JointPositions output{};
     const ControllerTime receive_start{1'000'000'000};
