@@ -19,4 +19,3 @@ violate this standard and may restrict participation when necessary. Contact
 information for private conduct reports is available at
 <https://www.mark-strachan.com>. Include enough context for a fair review, but
 do not include credentials, private data, or unsafe operational material.
-
