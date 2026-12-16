@@ -6,7 +6,7 @@ Security fixes are evaluated against the current `main` branch and the most rece
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a vulnerability that could affect physical safety, memory safety, concurrency correctness, report integrity, or dependency execution. Contact the maintainer privately through the contact method listed on Mark Strachan’s GitHub profile and include:
+Please do not open a public issue for a vulnerability that could affect physical safety, memory safety, concurrency correctness, report integrity, or dependency execution. Contact the maintainer privately through <https://www.mark-strachan.com> and include:
 
 - the affected revision and platform;
 - a minimal reproducer or scenario;
