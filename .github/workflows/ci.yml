@@ -8,6 +8,13 @@ permissions:
   contents: read
 
 jobs:
+  release-hygiene:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify public tracked tree
+        run: python tools/verify_public_release.py
+
   windows-msvc:
     runs-on: windows-2025-vs2026
     steps:

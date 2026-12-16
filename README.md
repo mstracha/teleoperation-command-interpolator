@@ -4,6 +4,10 @@ The Teleoperation Command Interpolator is an independent educational C++17 demon
 
 The project is useful for studying real-time-oriented data ownership, SPSC ring buffers, strong clock-domain types, nonuniform derivative estimation, transactional quintic construction, continuous trajectory validation, and deterministic versus real-thread testing.
 
+The [public release verifier](docs/PUBLIC_RELEASE_VERIFICATION.md) checks the
+complete tracked tree for private locators, broken local links, and identity
+drift without rewriting the existing public history.
+
 > **Safety boundary:** This software is not a certified robot controller. The included joint limits are fictional, and the project does not validate a hardware plant, drive, emergency-stop circuit, safety PLC, fieldbus, operating-system deadline, or formal safety case. Do not use it to command physical hardware without a complete system-level safety design and qualified review.
 
 ## Architecture
