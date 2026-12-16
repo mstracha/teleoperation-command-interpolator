@@ -10,6 +10,14 @@
 - Document the corrected release identity and the ATS performance and
   reliability studies that exercise it.
 
+Limitations:
+
+- The correction is supported by source review, focused regressions, the full
+  native test suite, and bounded software-only ATS studies.
+- Performance observations are host- and workload-specific; they are not a
+  hard real-time guarantee, robot or hardware-safety certification, or proof of
+  correctness for arbitrary message streams.
+
 ## 1.0.0
 
 - Initial public release of the teleoperation command interpolator.
