@@ -4,7 +4,7 @@
 
 Author and maintainer: Mark Strachan<br>
 Version 1.0 - September 2026<br>
-Status: `v1.0.0` release; ten test executables passing at the verified source baseline<br>
+Status: `v1.0.1` corrected release candidate; eleven test executables passing at the verified source baseline<br>
 Verified source baseline: public `v1.0.0` release, tested September 27, 2026
 
 > **Safety boundary:** This is a software design and test artifact, not a certified robot controller. The included joint limits are fictional. No hardware plant, drive, emergency-stop circuit, safety PLC, fieldbus, operating-system real-time guarantee, or formal safety case has been validated.
@@ -15,7 +15,7 @@ The Teleoperation Command Interpolator is an independent educational C++17 syste
 
 The controller maps its monotonic clock onto the sender timeline once enough commands are buffered. It then builds a six-joint trajectory as one transaction: derivative estimation defines shared boundary states, six quintic segments are constructed, and the complete interval is checked for position, velocity, acceleration, and jerk limits before any target is published. The state machine makes buffering, running, temporary holding, and terminal fault behavior explicit.
 
-Two fixed-layout telemetry streams preserve input and controller evidence without adding formatting work to either producer. Deterministic virtual time supports exact replay; a three-thread harness exercises process-local scheduling, telemetry drain, and orderly shutdown. Together, the source, ten behavioral suites, diagrams, and immutable reporting path provide a concrete system for code review, numerical testing, and future adversarial-testing research.
+Two fixed-layout telemetry streams preserve input and controller evidence without adding formatting work to either producer. Deterministic virtual time supports exact replay; a three-thread harness exercises process-local scheduling, telemetry drain, and orderly shutdown. Together, the source, eleven behavioral suites, diagrams, and immutable reporting path provide a concrete system for code review, numerical testing, and future adversarial-testing research.
 
 The sections that follow move from the whole-system structure and runtime interactions to the decisions behind them, then catalogue each class, its verification evidence, and the failure hypotheses reserved for later investigation.
 
@@ -337,7 +337,7 @@ All durations must be positive and the fault timeout must exceed the hold timeou
 
 ## 8. Verification record
 
-At the verified source baseline, a clean CMake Release build produced ten test executables and CTest reported ten of ten passing. The tests are ordinary deterministic C++ executables with explicit assertions and nonzero failure exit codes.
+At the verified `v1.0.1` source baseline, a clean CMake Release build produced eleven test executables and CTest reported eleven of eleven passing. The tests are ordinary deterministic C++ executables with explicit assertions and nonzero failure exit codes.
 
 | Verification field | Recorded value |
 |---|---|
@@ -511,7 +511,7 @@ Build an intelligent test system that searches for distinct, reproducible violat
 
 - This document and Mermaid design sources.
 - C++ headers and implementations.
-- Ten executable test suites.
+- Eleven executable test suites.
 - Scenario configuration structures.
 - Input and control telemetry records.
 - Immutable CSV report schema.
@@ -637,11 +637,42 @@ cmake --build --preset msvc-release
 ctest --preset msvc-release
 ```
 
-The expected baseline is ten passing tests. The installed-package example under `examples/consumer` also verifies that a separate consumer can resolve the package and link through `teleoperation::command_interpolator`. Future documentation should record the source commit, compiler, platform, configuration, and exact test count rather than treating this historical result as automatically current.
+The expected `v1.0.1` baseline is eleven passing tests. The installed-package example under `examples/consumer` also verifies that a separate consumer can resolve the package and link through `teleoperation::command_interpolator`. Future documentation should record the source commit, compiler, platform, configuration, and exact test count rather than treating this historical result as automatically current.
 
 <div class="page-break"></div>
 
-## 16. Document maintenance
+## 16. Corrected v1.0.1 behavior
+
+The `v1.0.1` release candidate preserves the public `v1.0.0` baseline and adds
+evidence-driven corrections discovered during the ATS campaign. The corrections
+are fail-closed and retain focused regression coverage:
+
+- commands exactly at the documented minimum interval are accepted;
+- command freshness is published atomically across the producer/controller
+  boundary;
+- invalid joint-limit sets are rejected before trajectory admission;
+- duration scaling and unscaling reject overflow, underflow, and materially
+  inaccurate coefficient recovery;
+- zero coefficients are preserved during validation rather than converted into
+  numerical failures;
+- requested subnormal acceleration boundaries are rejected when their represented
+  trajectory boundary would differ from the request;
+- close derivative roots retain enclosing brackets so a narrow interior limit
+  violation cannot disappear through premature root coalescing; and
+- unresolved extremum brackets that overlap a configured limit fail closed as a
+  numerical failure.
+
+The floating point corrections do not claim that arbitrary numerical behavior is
+safe. They make the representability contract explicit: a trajectory is admitted
+only when the requested boundary and the validator's bounded representation are
+sufficiently trustworthy for the configured interval.
+
+The release also retains telemetry-loss accounting and documents trajectory
+thread ownership. These changes are covered by the complete CTest suite and by
+focused `QuinticSegmentTests`, `QuinticValidatorTests`, ingress, state, and
+telemetry regressions.
+
+## 17. Document maintenance
 
 - Edit `TeleoperationCommandInterpolatorDesign.md` and the Mermaid files under `diagrams/src`.
 - Regenerate every rendered SVG after diagram-source changes.

@@ -8,6 +8,10 @@ The project is useful for studying real-time-oriented data ownership, SPSC ring 
 
 ## Architecture
 
+The maintained architecture specification includes the `v1.0.1` correction
+record produced by the evidence-first ATS campaign. Public `v1.0.0` remains
+available for before/after reproduction.
+
 A producer calls `teleoperation::CommandInterpolator::submitCommand` with a time-ordered `TargetCommand`. Accepted commands pass through a bounded SPSC ring. Once four commands are available, the controller maps its monotonic clock to the sender timeline, estimates shared boundary derivatives, and transactionally constructs six quintic segments. `updateTarget` is designed for a nominal 500 Hz caller and publishes a target only after complete position, velocity, acceleration, and jerk validation. The library does not schedule that caller or claim that a general-purpose operating system meets every 2 ms deadline.
 
 The lifecycle is explicit:
@@ -56,7 +60,7 @@ cmake --build out/build/release
 ctest --test-dir out/build/release --output-on-failure
 ```
 
-The expected baseline is ten passing CTest suites.
+The expected `v1.0.1` baseline is eleven passing CTest suites.
 
 ## Timing qualification
 
@@ -94,15 +98,16 @@ See `examples/consumer` for a minimal independent consumer.
 - [Design, safety rationale, and verification record](docs/design/TeleoperationCommandInterpolatorDesign.md)
 - [Printable design document](docs/design/exports/TeleoperationCommandInterpolatorDesign.pdf)
 - [Run-report schema](docs/RunReportSchema.md)
+- [Release history](CHANGELOG.md)
 
-The design package contains editable Mermaid sources and generated SVG, HTML, and PDF editions. It records the complete ten-suite behavioral inventory, class-level responsibilities, language choices, safety boundaries, and hypotheses for future adversarial testing.
+The design package contains editable Mermaid sources and generated SVG, HTML, and PDF editions. It records the complete eleven-suite behavioral inventory, class-level responsibilities, language choices, safety boundaries, and hypotheses for future adversarial testing.
 
 ## Repository structure
 
 ```text
 include/teleoperation/   Public C++ headers
 src/                     Library implementations
-tests/                   Ten behavioral test programs
+tests/                   Eleven behavioral test programs
 tools/                   Optional timing-qualification executable
 examples/consumer/       Installed-package consumer example
 docs/design/             Canonical design sources and generated editions

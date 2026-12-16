@@ -59,7 +59,7 @@
 <p><strong>Design, safety rationale, verification record, and adversarial-testing handoff</strong></p>
 <p>Author and maintainer: Mark Strachan<br>
 Version 1.0 - September 2026<br>
-Status: <code>v1.0.0</code> release; ten test executables passing at the verified source baseline<br>
+Status: <code>v1.0.1</code> corrected release candidate; eleven test executables passing at the verified source baseline<br>
 Verified source baseline: public <code>v1.0.0</code> release, tested September 27, 2026</p>
 <blockquote>
 <p><strong>Safety boundary:</strong> This is a software design and test artifact, not a certified robot controller. The included joint limits are fictional. No hardware plant, drive, emergency-stop circuit, safety PLC, fieldbus, operating-system real-time guarantee, or formal safety case has been validated.</p>
@@ -81,11 +81,12 @@ Verified source baseline: public <code>v1.0.0</code> release, tested September 2
 <li>13. Improvement loop</li>
 <li>14. Readiness assessment</li>
 <li>15. Build and verification commands</li>
-<li>16. Document maintenance</li></ul></aside>
+<li>16. Corrected v1.0.1 behavior</li>
+<li>17. Document maintenance</li></ul></aside>
 <h2>Executive introduction</h2>
 <p>The Teleoperation Command Interpolator is an independent educational C++17 system for studying how a lower-frequency, jittery command stream can feed a bounded target-update path on a nominal 500 Hz schedule. A producer supplies six-joint <code>TargetCommand</code> values at approximately 15–30 Hz. A fixed-capacity SPSC command buffer preserves ordered transfer without blocking the controller, while a four-command lookahead window provides the neighboring samples needed to estimate segment-boundary velocity and acceleration.</p>
 <p>The controller maps its monotonic clock onto the sender timeline once enough commands are buffered. It then builds a six-joint trajectory as one transaction: derivative estimation defines shared boundary states, six quintic segments are constructed, and the complete interval is checked for position, velocity, acceleration, and jerk limits before any target is published. The state machine makes buffering, running, temporary holding, and terminal fault behavior explicit.</p>
-<p>Two fixed-layout telemetry streams preserve input and controller evidence without adding formatting work to either producer. Deterministic virtual time supports exact replay; a three-thread harness exercises process-local scheduling, telemetry drain, and orderly shutdown. Together, the source, ten behavioral suites, diagrams, and immutable reporting path provide a concrete system for code review, numerical testing, and future adversarial-testing research.</p>
+<p>Two fixed-layout telemetry streams preserve input and controller evidence without adding formatting work to either producer. Deterministic virtual time supports exact replay; a three-thread harness exercises process-local scheduling, telemetry drain, and orderly shutdown. Together, the source, eleven behavioral suites, diagrams, and immutable reporting path provide a concrete system for code review, numerical testing, and future adversarial-testing research.</p>
 <p>The sections that follow move from the whole-system structure and runtime interactions to the decisions behind them, then catalogue each class, its verification evidence, and the failure hypotheses reserved for later investigation.</p>
 <h2>1. Whole-system class diagram</h2>
 <p><img src="../diagrams/rendered/01-system-class-diagram.svg" alt="Whole-system class diagram"></p>
@@ -365,7 +366,7 @@ Verified source baseline: public <code>v1.0.0</code> release, tested September 2
 </tbody></table>
 <p>All durations must be positive and the fault timeout must exceed the hold timeout. Scenario-specific values can be injected through <code>InterpolatorConfiguration</code>.</p>
 <h2>8. Verification record</h2>
-<p>At the verified source baseline, a clean CMake Release build produced ten test executables and CTest reported ten of ten passing. The tests are ordinary deterministic C++ executables with explicit assertions and nonzero failure exit codes.</p>
+<p>At the verified <code>v1.0.1</code> source baseline, a clean CMake Release build produced eleven test executables and CTest reported eleven of eleven passing. The tests are ordinary deterministic C++ executables with explicit assertions and nonzero failure exit codes.</p>
 <table>
 <thead>
 <tr>
@@ -591,7 +592,7 @@ Verified source baseline: public <code>v1.0.0</code> release, tested September 2
 <ul>
 <li>This document and Mermaid design sources.</li>
 <li>C++ headers and implementations.</li>
-<li>Ten executable test suites.</li>
+<li>Eleven executable test suites.</li>
 <li>Scenario configuration structures.</li>
 <li>Input and control telemetry records.</li>
 <li>Immutable CSV report schema.</li>
@@ -744,10 +745,38 @@ Verified source baseline: public <code>v1.0.0</code> release, tested September 2
 cmake --build --preset msvc-release
 ctest --preset msvc-release
 </code></pre>
-<p>The expected baseline is ten passing tests. The installed-package example under <code>examples/consumer</code> also verifies that a separate consumer can resolve the package and link through <code>teleoperation::command_interpolator</code>. Future documentation should record the source commit, compiler, platform, configuration, and exact test count rather than treating this historical result as automatically current.</p>
+<p>The expected <code>v1.0.1</code> baseline is eleven passing tests. The installed-package example under <code>examples/consumer</code> also verifies that a separate consumer can resolve the package and link through <code>teleoperation::command_interpolator</code>. Future documentation should record the source commit, compiler, platform, configuration, and exact test count rather than treating this historical result as automatically current.</p>
 <div class="page-break"></div>
 
-<h2>16. Document maintenance</h2>
+<h2>16. Corrected v1.0.1 behavior</h2>
+<p>The <code>v1.0.1</code> release candidate preserves the public <code>v1.0.0</code> baseline and adds
+evidence-driven corrections discovered during the ATS campaign. The corrections
+are fail-closed and retain focused regression coverage:</p>
+<ul>
+<li>commands exactly at the documented minimum interval are accepted;</li>
+<li>command freshness is published atomically across the producer/controller
+boundary;</li>
+<li>invalid joint-limit sets are rejected before trajectory admission;</li>
+<li>duration scaling and unscaling reject overflow, underflow, and materially
+inaccurate coefficient recovery;</li>
+<li>zero coefficients are preserved during validation rather than converted into
+numerical failures;</li>
+<li>requested subnormal acceleration boundaries are rejected when their represented
+trajectory boundary would differ from the request;</li>
+<li>close derivative roots retain enclosing brackets so a narrow interior limit
+violation cannot disappear through premature root coalescing; and</li>
+<li>unresolved extremum brackets that overlap a configured limit fail closed as a
+numerical failure.</li>
+</ul>
+<p>The floating point corrections do not claim that arbitrary numerical behavior is
+safe. They make the representability contract explicit: a trajectory is admitted
+only when the requested boundary and the validator&#39;s bounded representation are
+sufficiently trustworthy for the configured interval.</p>
+<p>The release also retains telemetry-loss accounting and documents trajectory
+thread ownership. These changes are covered by the complete CTest suite and by
+focused <code>QuinticSegmentTests</code>, <code>QuinticValidatorTests</code>, ingress, state, and
+telemetry regressions.</p>
+<h2>17. Document maintenance</h2>
 <ul>
 <li>Edit <code>TeleoperationCommandInterpolatorDesign.md</code> and the Mermaid files under <code>diagrams/src</code>.</li>
 <li>Regenerate every rendered SVG after diagram-source changes.</li>
