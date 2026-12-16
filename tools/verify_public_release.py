@@ -68,9 +68,10 @@ def verify() -> dict[str, object]:
 
     links_checked = 0
     missing: list[str] = []
-    for document in sorted(root.rglob("*.md")):
-        if ".git" in document.parts:
+    for relative in tracked:
+        if not relative.lower().endswith(".md"):
             continue
+        document = root / relative
         text = document.read_text(encoding="utf-8")
         for raw_target in MARKDOWN_LINK.findall(text):
             target = raw_target.strip().split(" ", 1)[0].strip("<>")
