@@ -8,13 +8,18 @@ The [public release verifier](docs/PUBLIC_RELEASE_VERIFICATION.md) checks the
 complete tracked tree for private locators, broken local links, and identity
 drift without rewriting the existing public history.
 
+The current repository state is the reviewed `v1.0.1` corrected release
+candidate. Public `v1.0.0` remains the latest tag until the final release gates,
+remote CI, and owner authorization are complete.
+
 > **Safety boundary:** This software is not a certified robot controller. The included joint limits are fictional, and the project does not validate a hardware plant, drive, emergency-stop circuit, safety PLC, fieldbus, operating-system deadline, or formal safety case. Do not use it to command physical hardware without a complete system-level safety design and qualified review.
 
 ## Architecture
 
 The maintained architecture specification includes the `v1.0.1` correction
-record produced by the evidence-first ATS campaign. Public `v1.0.0` remains
-available for before/after reproduction.
+record produced by the evidence-first ATS campaign. It covers the inclusive
+minimum-message-interval correction and the subnormal-boundary representation
+check. Public `v1.0.0` remains available for before/after reproduction.
 
 A producer calls `teleoperation::CommandInterpolator::submitCommand` with a time-ordered `TargetCommand`. Accepted commands pass through a bounded SPSC ring. Once four commands are available, the controller maps its monotonic clock to the sender timeline, estimates shared boundary derivatives, and transactionally constructs six quintic segments. `updateTarget` is designed for a nominal 500 Hz caller and publishes a target only after complete position, velocity, acceleration, and jerk validation. The library does not schedule that caller or claim that a general-purpose operating system meets every 2 ms deadline.
 
@@ -131,6 +136,7 @@ out/                     Ignored local build and verification output
 - Optional Windows controller-thread affinity is diagnostic and does not make execution hard real time
 - No dynamic retiming when a requested segment violates limits
 - Jerk is bounded within each segment but is not guaranteed continuous across segment joins
+- Boundary-derivative estimation and quintic reconstruction can conservatively reject some otherwise modest command streams. An experimental committed end-point projection was evaluated against a frozen workload, failed its effectiveness gates, and was not adopted.
 
 See [SECURITY.md](SECURITY.md) for private vulnerability reporting guidance and [CONTRIBUTING.md](CONTRIBUTING.md) for change requirements.
 
